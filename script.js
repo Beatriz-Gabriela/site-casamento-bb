@@ -174,7 +174,7 @@
       link.textContent = gift.button || 'Presentear';
 
       link.addEventListener('click', () => {
-        const validUrl = value => typeof value === 'string' && /^https?:\\/\\//i.test(value);
+        const validUrl = value => typeof value === 'string' && /^https?:\/\//i.test(value);
         const options = [
           { label: 'Pagar com Pix', detail: 'Nubank', url: gift.pixUrl },
           { label: 'Pagar com cartão', detail: 'Mercado Pago', url: gift.creditUrl }
