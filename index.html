@@ -227,6 +227,18 @@
       .countdown-section .countbox strong { font-size:clamp(1.8rem, 8vw, 3rem); }
       .countdown-section .countbox span { font-size:clamp(.58rem, 2.8vw, .8rem); letter-spacing:.08em; }
     }
+
+    /* Janela de escolha do pagamento dos presentes. */
+    .gift-payment-overlay { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(3,23,42,.72); }
+    .gift-payment-dialog { width:min(100%,430px); padding:32px 26px 24px; border-radius:20px; background:#f8f5ef; color:#264453; box-shadow:0 20px 60px rgba(0,0,0,.25); text-align:center; }
+    .gift-payment-dialog h3 { margin:0 0 10px; color:#264453; font-family:'Fraunces',serif; font-size:27px; }
+    .gift-payment-name { margin:0 0 24px; color:#52636a; font-size:14px; }
+    .gift-payment-option { display:block; width:100%; margin:0 0 12px; padding:16px 18px; border:0; border-radius:12px; background:#264453; color:#fff; text-decoration:none; font:inherit; font-weight:700; cursor:pointer; }
+    .gift-payment-option:first-of-type { background:#16866a; }
+    .gift-payment-option:nth-of-type(2) { background:#e35336; }
+    .gift-payment-option:disabled { opacity:.5; cursor:not-allowed; }
+    .gift-payment-close { margin-top:8px; padding:10px 18px; border:0; background:transparent; color:#264453; font:inherit; font-weight:700; cursor:pointer; }
+
 </style>
   <script src="https://cdn.tailwindcss.com/3.4.17" type="text/javascript"></script>
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.577.0/dist/umd/lucide.min.js" type="text/javascript"></script>
