@@ -106,6 +106,20 @@
     }, { once: true });
   });
 
+  // Estilos do seletor de pagamento dos presentes.
+  const giftPaymentStyles = document.createElement('style');
+  giftPaymentStyles.textContent = `
+    .gift-payment-overlay { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(3,23,42,.68); }
+    .gift-payment-dialog { width:min(100%,420px); padding:28px; border-radius:18px; background:#f8f5ef; color:#264453; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+    .gift-payment-dialog h3 { margin:0 0 10px; font-size:25px; text-align:center; }
+    .gift-payment-name { margin:0 0 22px; text-align:center; }
+    .gift-payment-option { display:flex; width:100%; justify-content:center; margin-top:10px; padding:14px 16px; border:1px solid #264453; border-radius:999px; background:#264453; color:#fff; font:600 13px 'DM Sans',sans-serif; text-decoration:none; cursor:pointer; }
+    .gift-payment-option:hover:not(:disabled) { background:#e35336; border-color:#e35336; }
+    .gift-payment-option:disabled { opacity:.45; cursor:not-allowed; }
+    .gift-payment-close { display:block; margin:18px auto 0; padding:8px 18px; border:0; background:transparent; color:#264453; font:600 12px 'DM Sans',sans-serif; cursor:pointer; }
+  `;
+  document.head.appendChild(giftPaymentStyles);
+
   // Presentes: exibe somente os 10 primeiros cadastrados.
   // Os dados permanecem no arquivo presentes.js.
   const giftGrid = $('#gift-grid');
@@ -154,28 +168,66 @@
       price.textContent = gift.price || '';
       card.appendChild(price);
 
-      const link = document.createElement('a');
+      const link = document.createElement('button');
+      link.type = 'button';
       link.className = 'canva-button pill w-full';
       link.textContent = gift.button || 'Presentear';
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
 
-      if (gift.url && /^https?:\/\//i.test(gift.url)) {
-        link.href = gift.url;
-      } else {
-        link.href = '#';
-        link.setAttribute('aria-disabled', 'true');
-        link.classList.add('gift-link-pending');
+      link.addEventListener('click', () => {
+        const validUrl = value => typeof value === 'string' && /^https?:\\/\\//i.test(value);
+        const options = [
+          { label: 'Pagar com Pix', detail: 'Nubank', url: gift.pixUrl },
+          { label: 'Pagar com cartão', detail: 'Mercado Pago', url: gift.creditUrl }
+        ];
 
-        link.addEventListener('click', event => {
-          event.preventDefault();
+        const overlay = document.createElement('div');
+        overlay.className = 'gift-payment-overlay';
+        const dialog = document.createElement('section');
+        dialog.className = 'gift-payment-dialog';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-labelledby', 'gift-payment-title');
 
-          if (giftStatus) {
-            giftStatus.textContent =
-              'Este link de presente ainda será cadastrado. Volte em breve!';
+        const heading = document.createElement('h3');
+        heading.id = 'gift-payment-title';
+        heading.textContent = 'Como deseja presentear?';
+        dialog.appendChild(heading);
+
+        const giftName = document.createElement('p');
+        giftName.className = 'gift-payment-name';
+        giftName.textContent = `${gift.title || 'Presente'} · ${gift.price || ''}`;
+        dialog.appendChild(giftName);
+
+        options.forEach(option => {
+          const action = document.createElement(validUrl(option.url) ? 'a' : 'button');
+          action.className = 'gift-payment-option';
+          action.textContent = `${option.label} — ${option.detail}`;
+          if (validUrl(option.url)) {
+            action.href = option.url;
+            action.target = '_blank';
+            action.rel = 'noopener noreferrer';
+          } else {
+            action.type = 'button';
+            action.disabled = true;
+            action.title = 'Link ainda não cadastrado';
+            action.textContent += ' (em breve)';
           }
+          dialog.appendChild(action);
         });
-      }
+
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'gift-payment-close';
+        close.textContent = 'Fechar';
+        close.addEventListener('click', () => overlay.remove());
+        dialog.appendChild(close);
+        overlay.addEventListener('click', event => {
+          if (event.target === overlay) overlay.remove();
+        });
+        overlay.appendChild(dialog);
+        document.body.appendChild(overlay);
+        close.focus();
+      });
 
       card.appendChild(link);
       giftGrid.appendChild(card);
