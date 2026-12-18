@@ -176,7 +176,7 @@
       link.addEventListener('click', () => {
         const validUrl = value => typeof value === 'string' && /^https?:\/\//i.test(value);
         const options = [
-          { label: 'PIX', url: gift.pixUrl },
+          { label: 'Pagar com Pix', url: gift.pixUrl },
           { label: 'Crédito · Mercado Pago', url: gift.creditUrl }
         ];
 
@@ -211,7 +211,6 @@
             action.type = 'button';
             action.disabled = true;
             action.title = 'Link ainda não cadastrado';
-            action.textContent += ' (em breve)';
           }
           dialog.appendChild(action);
         });
