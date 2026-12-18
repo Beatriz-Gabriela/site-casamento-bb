@@ -201,7 +201,7 @@
         options.forEach(option => {
           const action = document.createElement(validUrl(option.url) ? 'a' : 'button');
           action.className = 'gift-payment-option';
-          action.textContent = `${option.label} — ${option.detail}`;
+          action.textContent = `${option.label} · ${option.detail}`;
           if (validUrl(option.url)) {
             action.href = option.url;
             action.target = '_blank';
