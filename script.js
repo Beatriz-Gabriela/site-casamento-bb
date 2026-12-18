@@ -176,8 +176,8 @@
       link.addEventListener('click', () => {
         const validUrl = value => typeof value === 'string' && /^https?:\/\//i.test(value);
         const options = [
-          { label: 'Pagar com Pix', detail: 'Nubank', url: gift.pixUrl },
-          { label: 'Pagar com cartão', detail: 'Mercado Pago', url: gift.creditUrl }
+          { label: 'Pagar com Pix', url: gift.pixUrl },
+          { label: 'Debito ou Crédito', detail: 'Mercado Pago', url: gift.creditUrl }
         ];
 
         const overlay = document.createElement('div');
