@@ -176,8 +176,8 @@
       link.addEventListener('click', () => {
         const validUrl = value => typeof value === 'string' && /^https?:\/\//i.test(value);
         const options = [
-          { label: 'Pagar com Pix', url: gift.pixUrl },
-          { label: 'Debito ou Crédito', detail: 'Mercado Pago', url: gift.creditUrl }
+          { label: 'PIX', url: gift.pixUrl },
+          { label: 'Crédito · Mercado Pago', url: gift.creditUrl }
         ];
 
         const overlay = document.createElement('div');
@@ -201,10 +201,8 @@
         options.forEach(option => {
           const action = document.createElement(validUrl(option.url) ? 'a' : 'button');
           action.className = 'gift-payment-option';
-         action.textContent = option.label === 'Pagar com Pix'
-         ? option.label
-         : `${option.label} · ${option.detail}`;
-         
+          action.textContent = option.label;
+
           if (validUrl(option.url)) {
             action.href = option.url;
             action.target = '_blank';
