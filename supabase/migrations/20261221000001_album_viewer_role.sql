@@ -1,0 +1,1 @@
+alter table public.album_guests drop constraint album_guests_role_check; alter table public.album_guests add constraint album_guests_role_check check(role in ('guest','admin','viewer'));
