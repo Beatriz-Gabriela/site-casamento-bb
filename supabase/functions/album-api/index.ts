@@ -30,32 +30,50 @@ Deno.serve(async(req)=>{
   if(action==="session"&&req.method==="GET")return respond(await session(g));
   if(action==="gallery"&&req.method==="GET"){
    const offset=Math.max(0,Math.min(20000,Number(u.searchParams.get("offset"))||0));
-   const rows=requireOk(await db.from("album_media").select("id,guest_id,kind,storage_path,created_at,album_guests(name,test_mode)").eq("state","published").order("created_at",{ascending:false}).range(offset,offset+23));
+   const rows=requireOk(await db.from("album_media").select("id,guest_id,kind,storage_path,thumbnail_path,created_at,album_guests(name,test_mode)").eq("state","published").order("created_at",{ascending:false}).range(offset,offset+23));
    const filtered=rows.filter((r:any)=>!r.album_guests?.test_mode||g.test_mode||g.role==="admin");
-   const items=await Promise.all(filtered.map(async(r:any)=>{const {data}=await bucket.createSignedUrl(r.storage_path,900);return {id:r.id,kind:r.kind,created_at:r.created_at,name:r.album_guests?.name||"Convidado",own:r.guest_id===g.id,can_delete:r.guest_id===g.id||g.role==="admin",url:data?.signedUrl||null};}));
+   const items=await Promise.all(filtered.map(async(r:any)=>{const {data}=await bucket.createSignedUrl(r.thumbnail_path||r.storage_path,900);return {id:r.id,kind:r.kind,created_at:r.created_at,name:r.album_guests?.name||"Convidado",own:r.guest_id===g.id,can_delete:r.guest_id===g.id||g.role==="admin",url:data?.signedUrl||null};}));
    return respond({items,next:rows.length===24?offset+24:null});
+  }
+  if(action==="asset"&&req.method==="GET"){
+   const id=u.searchParams.get("id")||"";if(!/^[0-9a-f-]{36}$/i.test(id))return fail("ID inválido.");
+   const {data:m,error:me}=await db.from("album_media").select("id,kind,storage_path,created_at,album_guests(test_mode)").eq("id",id).eq("state","published").maybeSingle();
+   if(me||!m||((m.album_guests as any)?.test_mode&&!g.test_mode&&g.role!=="admin"))return fail("Registro não encontrado.",404);
+   const ext=m.storage_path.split(".").pop()||"jpg";const filename="BB-"+m.kind+"-"+m.id.slice(0,8)+"."+ext;
+   const data=requireOk(await bucket.createSignedUrl(m.storage_path,900));
+   const download=requireOk(await bucket.createSignedUrl(m.storage_path,900,{download:filename}));
+   return respond({url:data.signedUrl,downloadUrl:download.signedUrl,filename,mime:ext==="jpg"?"image/jpeg":ext==="mp4"?"video/mp4":"video/webm"});
   }
   if(action==="upload"&&req.method==="POST"){
    const s=await session(g);if(!s.open)return fail("Envios disponíveis somente durante a festa.",403);
-   const size=Number(req.headers.get("content-length")||0);if(size>1020000)return fail("Arquivo muito grande.",413);
+   const size=Number(req.headers.get("content-length")||0);if(size>4600000)return fail("Arquivo muito grande.",413);
    const kind=u.searchParams.get("kind");if(kind!=="photo"&&kind!=="video")return fail("Tipo inválido.");
-   const bytes=new Uint8Array(await req.arrayBuffer());const mime=sniff(bytes);
+   let bytes:Uint8Array,thumb:Uint8Array|null=null;
+   if(kind==="photo"&&(req.headers.get("content-type")||"").startsWith("multipart/form-data")){
+    const data=await req.formData();const original=data.get("original"),thumbnail=data.get("thumbnail");
+    if(!(original instanceof File)||!(thumbnail instanceof File)||thumbnail.size>50000)return fail("Imagem inválida.");
+    bytes=new Uint8Array(await original.arrayBuffer());thumb=new Uint8Array(await thumbnail.arrayBuffer());
+    if(sniff(thumb)!=="image/jpeg")return fail("Prévia inválida.");
+   }else{bytes=new Uint8Array(await req.arrayBuffer());}
+   const mime=sniff(bytes),totalBytes=bytes.byteLength+(thumb?.byteLength||0);
    if((kind==="photo"&&mime!=="image/jpeg")||(kind==="video"&&!["video/mp4","video/webm"].includes(mime)))return fail("Formato não permitido.");
-   if(bytes.byteLength>(kind==="photo"?s.photo_bytes:s.video_bytes))return fail("Arquivo muito grande; tente novamente.",413);
+   if(totalBytes>(kind==="photo"?s.photo_bytes:s.video_bytes))return fail("Arquivo muito grande; tente novamente.",413);
    const path=g.id+"/"+crypto.randomUUID()+"."+(mime==="image/jpeg"?"jpg":mime==="video/mp4"?"mp4":"webm");
-   const {data:id,error:re}=await db.rpc("album_reserve",{p_guest:g.id,p_kind:kind,p_path:path,p_bytes:bytes.byteLength});
+   const {data:id,error:re}=await db.rpc("album_reserve",{p_guest:g.id,p_kind:kind,p_path:path,p_bytes:totalBytes});
    if(re){const m=re.message; return fail(m.includes("QUOTA")?"Seu limite foi atingido.":m.includes("CLOSED")?"Período de envio encerrado.":m.includes("STORAGE_LIMIT")?"Álbum atingiu a capacidade de armazenamento.":"Não foi possível reservar o envio.",409);}
    const {error:up}=await bucket.upload(path,bytes,{contentType:mime,upsert:false});
    if(up){await db.from("album_media").delete().eq("id",id);return fail("Falha de envio. Tente novamente.",500);}
-   const {error:pub}=await db.from("album_media").update({state:"published"}).eq("id",id);
-   if(pub){await bucket.remove([path]);await db.from("album_media").delete().eq("id",id);return fail("Falha ao publicar. Tente novamente.",500);}
+   const thumbnail_path=thumb?path+".thumb.jpg":null;
+   if(thumb&&thumbnail_path){const {error:tu}=await bucket.upload(thumbnail_path,thumb,{contentType:"image/jpeg",upsert:false,cacheControl:"3600"});if(tu){await bucket.remove([path]);await db.from("album_media").delete().eq("id",id);return fail("Falha ao salvar a prévia. Tente novamente.",500);}}
+   const {error:pub}=await db.from("album_media").update({state:"published",thumbnail_path}).eq("id",id);
+   if(pub){await bucket.remove(thumbnail_path?[path,thumbnail_path]:[path]);await db.from("album_media").delete().eq("id",id);return fail("Falha ao publicar. Tente novamente.",500);}
    return respond(await session(g));
   }
   if(action==="delete"&&req.method==="DELETE"){
    const id=u.searchParams.get("id")||"";if(!/^[0-9a-f-]{36}$/i.test(id))return fail("ID inválido.");
-   const {data:m}=await db.from("album_media").select("id,guest_id,storage_path").eq("id",id).maybeSingle();
+   const {data:m}=await db.from("album_media").select("id,guest_id,storage_path,thumbnail_path").eq("id",id).maybeSingle();
    if(!m||(m.guest_id!==g.id&&g.role!=="admin"))return fail("Sem permissão.",403);
-   const {error}=await bucket.remove([m.storage_path]);if(error)return fail("Não foi possível excluir.",500);
+   const {error}=await bucket.remove(m.thumbnail_path?[m.storage_path,m.thumbnail_path]:[m.storage_path]);if(error)return fail("Não foi possível excluir.",500);
    requireOk(await db.from("album_media").delete().eq("id",id));return respond(await session(g));
   }
   if(g.role!=="admin")return fail("Sem permissão.",403);
