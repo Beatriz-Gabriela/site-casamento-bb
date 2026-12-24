@@ -22,17 +22,32 @@ function sniff(b:Uint8Array){if(b[0]===255&&b[1]===216&&b[2]===255)return "image
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  try{
-  const t=req.headers.get("x-album-token")||"";
-  if(!/^[0-9a-f]{64}$/.test(t))return fail("Use o QR Code individual da sua plaquinha.",401);
-  const {data:g,error:ge}=await db.from("album_guests").select("id,name,role,active,test_mode").eq("token_hash",await hash(t)).eq("active",true).maybeSingle();
-  if(ge||!g)return fail("QR Code inválido ou desativado.",401);
   const u=new URL(req.url), action=u.searchParams.get("action")||"session";
+  const t=req.headers.get("x-album-token")||"";
+  const publicView=!t;
+  let g:any;
+  if(publicView){
+   // The website gallery is read-only. Never let anonymous requests reach mutation handlers.
+   if(req.method!=="GET"||!["session","gallery","asset"].includes(action))return fail("Use o QR Code individual para enviar registros.",403);
+   if(action==="session")return respond({name:"",public:true,viewer:true,admin:false,test:false,open:false,photo_limit:0,video_limit:0,photo_used:0,video_used:0});
+   g={id:null,role:"public",test_mode:false};
+  }else{
+   if(!/^[0-9a-f]{64}$/.test(t))return fail("Use o QR Code individual da sua plaquinha.",401);
+   const {data:guest,error:ge}=await db.from("album_guests").select("id,name,role,active,test_mode").eq("token_hash",await hash(t)).eq("active",true).maybeSingle();
+   if(ge||!guest)return fail("QR Code inválido ou desativado.",401);
+   g=guest;
+   if(g.role==="guest"){
+    const settings=requireOk(await db.from("album_settings").select("closes_at").eq("id",true).single());
+    if(Date.now()>=Date.parse(settings.closes_at))return fail("O acesso pelo QR Code foi encerrado. A galeria continua disponível pelo site.",410);
+   }
+  }
   if(action==="session"&&req.method==="GET")return respond(await session(g));
   if(action==="gallery"&&req.method==="GET"){
    const offset=Math.max(0,Math.min(20000,Number(u.searchParams.get("offset"))||0));
-   const rows=requireOk(await db.from("album_media").select("id,guest_id,kind,storage_path,thumbnail_path,created_at,album_guests(name,test_mode)").eq("state","published").order("created_at",{ascending:false}).range(offset,offset+23));
-   const filtered=rows.filter((r:any)=>!r.album_guests?.test_mode||g.test_mode||g.role==="admin");
-   const items=await Promise.all(filtered.map(async(r:any)=>{const {data}=await bucket.createSignedUrl(r.thumbnail_path||r.storage_path,900);return {id:r.id,kind:r.kind,created_at:r.created_at,name:r.album_guests?.name||"Convidado",own:r.guest_id===g.id,can_delete:r.guest_id===g.id||g.role==="admin",url:data?.signedUrl||null};}));
+   let query=db.from("album_media").select("id,guest_id,kind,storage_path,thumbnail_path,created_at,album_guests!inner(name,test_mode)").eq("state","published");
+   if(!g.test_mode&&g.role!=="admin")query=query.eq("album_guests.test_mode",false);
+   const rows=requireOk(await query.order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+23));
+   const items=await Promise.all(rows.map(async(r:any)=>{const {data}=await bucket.createSignedUrl(r.thumbnail_path||r.storage_path,900);return {id:r.id,kind:r.kind,created_at:r.created_at,name:publicView?null:r.album_guests?.name||"Convidado",own:!publicView&&r.guest_id===g.id,can_delete:!publicView&&(r.guest_id===g.id||g.role==="admin"),url:data?.signedUrl||null};}));
    return respond({items,next:rows.length===24?offset+24:null});
   }
   if(action==="asset"&&req.method==="GET"){
